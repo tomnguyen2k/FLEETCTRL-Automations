@@ -1,6 +1,7 @@
 # -------------------------------------------------------
 # Stratusphere Connector ID (CID) Key Agent — Uninstall
 # -------------------------------------------------------
+#Name: Stratusphere CID Key (Uninstall)
 #description: Uninstalls the Stratusphere UX/FIT Connector ID (CID) Key agent
 #tags: liquidware, stratusphere, cid, connector id, ux, uninstall, cleanup
 #Type: utility

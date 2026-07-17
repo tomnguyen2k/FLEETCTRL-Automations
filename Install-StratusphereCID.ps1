@@ -1,6 +1,7 @@
 # -------------------------------------------------------
 # Stratusphere Connector ID (CID) Key Agent — Install/Uninstall/Detect
 # -------------------------------------------------------
+#Name: Stratusphere CID Key (Install)
 #description: Installs and registers the Stratusphere UX/FIT Connector ID (CID) Key agent with your Stratusphere Hub
 #tags: liquidware, stratusphere, cid, connector id, ux, monitoring
 #Type: app
