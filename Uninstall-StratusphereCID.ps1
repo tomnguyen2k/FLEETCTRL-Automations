@@ -13,6 +13,10 @@
 # by re-running that SAME installer with /s REMOVE=TRUE. This script downloads
 # the installer from GitHub to C:\temp, runs the silent uninstall, then deletes
 # the installer from C:\temp.
+#
+# DEBUG LOGGING: a full transcript + event log of every step and exit code is
+# written to  C:\temp\StratusphereCID-Logs\  and is kept after the run so you
+# can inspect a failed removal or send it to Liquidware.
 
 $appName       = "Stratusphere CID Key (Uninstall)"
 $repoBase      = "https://raw.githubusercontent.com/tomnguyen2k/FLEETCTRL-Automations/main"
@@ -21,56 +25,95 @@ $url           = "$repoBase/Installers/$installerName"
 
 $downloadDir   = "C:\temp"
 $installerPath = Join-Path $downloadDir $installerName
-$logPath       = Join-Path $downloadDir "stratusphere-cid-uninstall.log"
 
-$idcontrol64 = "C:\Program Files\Liquidware Labs\Connector ID\idcontrol.exe"
-$idcontrol32 = "C:\Program Files (x86)\Liquidware Labs\Connector ID\idcontrol.exe"
+# ---- Persistent log location (survives installer cleanup) ----
+$logDir        = "C:\temp\StratusphereCID-Logs"
+if (-not (Test-Path -PathType Container $logDir)) {
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+}
+$stamp         = Get-Date -Format "yyyyMMdd-HHmmss"
+$transcriptLog = Join-Path $logDir "uninstall-transcript-$stamp.log"
+$eventLog      = Join-Path $logDir "uninstall-events-$stamp.log"
+$installerLog  = Join-Path $logDir "uninstall-msi-$stamp.log"
+
+$idcontrolPaths = @(
+    "C:\Program Files\Liquidware Labs\Connector ID\idcontrol.exe",
+    "C:\Program Files\Liquidware\Connector ID\idcontrol.exe",
+    "C:\Program Files (x86)\Liquidware Labs\Connector ID\idcontrol.exe"
+)
+
+function Write-Log {
+    param([string]$Message, [string]$Level = "INFO")
+    $line = "{0} [{1}] {2}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Level, $Message
+    Write-Output $line
+    Add-Content -Path $eventLog -Value $line
+}
 
 function Test-CidInstalled {
-    return (Test-Path $idcontrol64) -or (Test-Path $idcontrol32)
+    foreach ($p in $idcontrolPaths) { if (Test-Path $p) { return $true } }
+    return $false
 }
 
-# Nothing to do if it isn't installed
-if (-not (Test-CidInstalled)) {
-    Write-Output "$appName is not installed — nothing to uninstall."
-    exit 0
-}
-
-# Ensure C:\temp exists
-if (-not (Test-Path -PathType Container $downloadDir)) {
-    New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
-}
-
+Start-Transcript -Path $transcriptLog -Force | Out-Null
 try {
-    Write-Output "Downloading $appName installer from $url to $installerPath"
+    Write-Log "===== $appName started ====="
+    Write-Log "Computer      : $env:COMPUTERNAME"
+    Write-Log "User context  : $(whoami)"
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    Write-Log "Elevated admin: $isAdmin"
+
+    if (-not (Test-CidInstalled)) {
+        Write-Log "$appName is not installed — nothing to uninstall."
+        Write-Log "===== Finished (no-op) ====="
+        exit 0
+    }
+
+    Write-Log "Existing CID services before removal:"
+    Get-Service | Where-Object { $_.DisplayName -match "Connector ID|Liquidware" } |
+        ForEach-Object { Write-Log ("Service: {0} = {1}" -f $_.Name, $_.Status) }
+
+    if (-not (Test-Path -PathType Container $downloadDir)) {
+        New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
+    }
+
+    Write-Log "Downloading installer from $url"
     Invoke-WebRequest -Uri $url -OutFile $installerPath
+    Write-Log "Downloaded $((Get-Item $installerPath).Length) bytes to $installerPath"
 
-    Write-Output "Uninstalling $appName (silent, REMOVE=TRUE)..."
-    Start-Process -FilePath $installerPath `
-        -ArgumentList "/s REMOVE=TRUE /l=`"$logPath`"" `
-        -Wait -NoNewWindow
+    Write-Log "Uninstalling (silent, REMOVE=TRUE)..."
+    $p1 = Start-Process -FilePath $installerPath `
+        -ArgumentList "/s REMOVE=TRUE /l=`"$installerLog`"" `
+        -Wait -NoNewWindow -PassThru
+    Write-Log "Uninstaller exit code (pass 1): $($p1.ExitCode)"
 
-    # InstallAware uninstalls sometimes need a second pass to complete
     Start-Sleep -Seconds 5
     if (Test-CidInstalled) {
-        Write-Output "Still detected after first pass — running uninstall again..."
-        Start-Process -FilePath $installerPath `
-            -ArgumentList "/s REMOVE=TRUE /l=`"$logPath`"" `
-            -Wait -NoNewWindow
+        Write-Log "Still detected after pass 1 — running uninstall again..." "WARN"
+        $p2 = Start-Process -FilePath $installerPath `
+            -ArgumentList "/s REMOVE=TRUE /l=`"$installerLog`"" `
+            -Wait -NoNewWindow -PassThru
+        Write-Log "Uninstaller exit code (pass 2): $($p2.ExitCode)"
         Start-Sleep -Seconds 5
     }
 
     if (Test-CidInstalled) {
-        Write-Output "WARNING: $appName still appears installed — check $logPath"
+        Write-Log "FAILURE: $appName still appears installed. See $installerLog" "ERROR"
         exit 1
     } else {
-        Write-Output "SUCCESS: $appName uninstalled."
+        Write-Log "SUCCESS: $appName uninstalled."
     }
+
+    Write-Log "===== Finished ====="
+}
+catch {
+    Write-Log "UNHANDLED ERROR: $($_.Exception.Message)" "ERROR"
+    Write-Log $_.ScriptStackTrace "ERROR"
+    exit 1
 }
 finally {
-    # ---- Always remove the downloaded installer from C:\temp ----
     if (Test-Path $installerPath) {
         Remove-Item $installerPath -Force
-        Write-Output "Cleaned up installer from $downloadDir"
+        Write-Output "Cleaned up installer from $downloadDir (logs kept in $logDir)"
     }
+    try { Stop-Transcript | Out-Null } catch {}
 }
