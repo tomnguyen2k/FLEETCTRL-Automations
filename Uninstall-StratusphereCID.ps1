@@ -19,9 +19,15 @@
 # can inspect a failed removal or send it to Liquidware.
 
 $appName       = "Stratusphere CID Key (Uninstall)"
-$repoBase      = "https://raw.githubusercontent.com/tomnguyen2k/FLEETCTRL-Automations/main"
 $installerName = "install-connectorID-Key-6_7_1-2-winTrimmed.exe"
-$url           = "$repoBase/Installers/$installerName"
+
+# ---- Installer hosted in external blob storage (larger than GitHub's limits) ----
+# Must match the location used by the install script.
+# Azure Blob:  https://<account>.blob.core.windows.net/<container>  (add SAS token if private)
+# Amazon S3:   https://<bucket>.s3.<region>.amazonaws.com           (public or presigned URL)
+$blobBaseUrl   = "https://tomnstorage1.blob.core.windows.net/installers"
+$sasToken      = "?sp=r&st=2026-07-17T16:26:38Z&se=2035-07-18T00:41:38Z&spr=https&sv=2026-02-06&sr=b&sig=8nXbJbZ8tV0U6ulK6onN8ov%2Bs2810LLdbDT0u2NpRJc%3D"
+$url           = "$blobBaseUrl/$installerName$sasToken"
 
 $downloadDir   = "C:\temp"
 $installerPath = Join-Path $downloadDir $installerName
@@ -54,6 +60,19 @@ function Test-CidInstalled {
     return $false
 }
 
+function Get-Installer {
+    # Downloads a (potentially large) file. Prefers BITS, falls back to Invoke-WebRequest.
+    param([string]$Source, [string]$Dest)
+    try {
+        Import-Module BitsTransfer -ErrorAction Stop
+        Write-Log "Downloading via BITS: $Source"
+        Start-BitsTransfer -Source $Source -Destination $Dest -ErrorAction Stop
+    } catch {
+        Write-Log "BITS unavailable/failed ($($_.Exception.Message)); falling back to Invoke-WebRequest." "WARN"
+        Invoke-WebRequest -Uri $Source -OutFile $Dest
+    }
+}
+
 Start-Transcript -Path $transcriptLog -Force | Out-Null
 try {
     Write-Log "===== $appName started ====="
@@ -77,7 +96,7 @@ try {
     }
 
     Write-Log "Downloading installer from $url"
-    Invoke-WebRequest -Uri $url -OutFile $installerPath
+    Get-Installer -Source $url -Dest $installerPath
     Write-Log "Downloaded $((Get-Item $installerPath).Length) bytes to $installerPath"
 
     Write-Log "Uninstalling (silent, REMOVE=TRUE)..."

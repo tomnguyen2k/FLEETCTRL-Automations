@@ -23,9 +23,16 @@
 #     or re-deploy with $EnableAgentDebug = $false) — LOGLEVEL 7 grows fast.
 
 $appName       = "Stratusphere CID Key (Install)"
-$repoBase      = "https://raw.githubusercontent.com/tomnguyen2k/FLEETCTRL-Automations/main"
 $installerName = "install-connectorID-Key-6_7_1-2-winTrimmed.exe"
-$url           = "$repoBase/Installers/$installerName"
+
+# ---- Installer hosted in external blob storage (larger than GitHub's limits) ----
+# Azure Blob:  https://<account>.blob.core.windows.net/<container>
+#   - Public container: use the base URL as-is.
+#   - Private container: append a SAS token to $sasToken (starts with "?sv=...").
+# Amazon S3:   https://<bucket>.s3.<region>.amazonaws.com   (public object or presigned URL)
+$blobBaseUrl   = "https://tomnstorage1.blob.core.windows.net/installers"
+$sasToken      = "?sp=r&st=2026-07-17T16:26:38Z&se=2035-07-18T00:41:38Z&spr=https&sv=2026-02-06&sr=b&sig=8nXbJbZ8tV0U6ulK6onN8ov%2Bs2810LLdbDT0u2NpRJc%3D"
+$url           = "$blobBaseUrl/$installerName$sasToken"
 
 $hubAddress    = ""   # optional: e.g. "hub.yourdomain.com" (skip if already baked into the installer)
 $machineGroup  = ""   # optional: MACHINEGROUP value to assign
@@ -68,6 +75,19 @@ function Write-Log {
 function Get-IdControlPath {
     foreach ($p in $idcontrolPaths) { if (Test-Path $p) { return $p } }
     return $null
+}
+
+function Get-Installer {
+    # Downloads a (potentially large) file. Prefers BITS, falls back to Invoke-WebRequest.
+    param([string]$Source, [string]$Dest)
+    try {
+        Import-Module BitsTransfer -ErrorAction Stop
+        Write-Log "Downloading via BITS: $Source"
+        Start-BitsTransfer -Source $Source -Destination $Dest -ErrorAction Stop
+    } catch {
+        Write-Log "BITS unavailable/failed ($($_.Exception.Message)); falling back to Invoke-WebRequest." "WARN"
+        Invoke-WebRequest -Uri $Source -OutFile $Dest
+    }
 }
 
 function Get-LogConfigPath {
@@ -124,7 +144,7 @@ try {
         Write-Log "Uninstall mode requested."
         try {
             Write-Log "Downloading installer from $url"
-            Invoke-WebRequest -Uri $url -OutFile $installerPath
+            Get-Installer -Source $url -Dest $installerPath
             Write-Log "Downloaded $((Get-Item $installerPath).Length) bytes to $installerPath"
             $p = Start-Process -FilePath $installerPath `
                 -ArgumentList "/s REMOVE=TRUE /l=`"$installerLog`"" `
@@ -141,7 +161,7 @@ try {
     # ---- Install ----
     Write-Log "Downloading $appName installer..."
     try {
-        Invoke-WebRequest -Uri $url -OutFile $installerPath
+        Get-Installer -Source $url -Dest $installerPath
         Write-Log "Downloaded $((Get-Item $installerPath).Length) bytes to $installerPath"
     } catch {
         Write-Log "DOWNLOAD FAILED: $($_.Exception.Message)" "ERROR"
