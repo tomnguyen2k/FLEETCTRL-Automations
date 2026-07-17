@@ -14,7 +14,7 @@
 # the installer from GitHub to C:\temp, runs the silent uninstall, then deletes
 # the installer from C:\temp.
 
-$appName       = "Stratusphere CID Key"
+$appName       = "Stratusphere CID Key (Uninstall)"
 $repoBase      = "https://raw.githubusercontent.com/tomnguyen2k/FLEETCTRL-Automations/main"
 $installerName = "install-connectorID-Key-6_7_1-2-winTrimmed.exe"
 $url           = "$repoBase/Installers/$installerName"

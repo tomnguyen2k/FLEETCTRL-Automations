@@ -19,7 +19,7 @@
 #   https://raw.githubusercontent.com/<owner>/<repo>/<branch>/Installers/install-connectorID-Key-6_7_1-2-winTrimmed.exe
 # (For a private repo, use FleetCTRL's PAT or an authenticated download.)
 
-$appName       = "Stratusphere CID Key"
+$appName       = "Stratusphere CID Key (Install)"
 $repoBase      = "https://raw.githubusercontent.com/tomnguyen2k/FLEETCTRL-Automations/main"
 $installerName = "install-connectorID-Key-6_7_1-2-winTrimmed.exe"
 $url           = "$repoBase/Installers/$installerName"
