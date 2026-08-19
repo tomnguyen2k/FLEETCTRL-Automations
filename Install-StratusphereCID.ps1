@@ -31,7 +31,7 @@ $installerName = "install-connectorID-Key-6_7_1-2-winTrimmed.exe"
 #   - Private container: append a SAS token to $sasToken (starts with "?sv=...").
 # Amazon S3:   https://<bucket>.s3.<region>.amazonaws.com   (public object or presigned URL)
 $blobBaseUrl   = "https://tomnstorage1.blob.core.windows.net/installers"
-$sasToken      = "?sp=r&st=2026-07-17T16:26:38Z&se=2035-07-18T00:41:38Z&spr=https&sv=2026-02-06&sr=b&sig=8nXbJbZ8tV0U6ulK6onN8ov%2Bs2810LLdbDT0u2NpRJc%3D"
+$sasToken      = "?sp=r&st=2026-08-19T20:13:18Z&se=2030-08-20T04:28:18Z&spr=https&sv=2026-02-06&sr=b&sig=eerE4%2BjJpdsyfhGPE6arQENnQ3ZVao1QUrb1DYEx9Ac%3D"
 $url           = "$blobBaseUrl/$installerName$sasToken"
 
 $hubAddress    = ""   # optional: e.g. "hub.yourdomain.com" (skip if already baked into the installer)
