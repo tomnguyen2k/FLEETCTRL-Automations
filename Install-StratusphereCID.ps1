@@ -13,14 +13,9 @@
 # Downloads the CID Key installer from GitHub to C:\temp, installs it
 # silently, then removes the installer from C:\temp.
 #
-# DEBUG LOGGING (added for troubleshooting a failed deploy):
-#   * A full PowerShell transcript of every step, exit codes, and environment
-#     detail is written to  C:\temp\StratusphereCID-Logs\  and is NOT deleted
-#     on cleanup, so it survives the run for you to inspect / send to Liquidware.
-#   * Set $EnableAgentDebug = $true to also switch the CID agent itself to
-#     LOGLEVEL 7 (per Liquidware KB 210640483) so the agent's own callback logs
-#     are captured. Remember to set it back afterward (run with -disableagentdebug,
-#     or re-deploy with $EnableAgentDebug = $false) — LOGLEVEL 7 grows fast.
+# DEBUG LOGGING: A full PowerShell transcript of every step, exit codes, and
+# environment detail is written to  C:\temp\StratusphereCID-Logs\  and is NOT
+# deleted on cleanup, so it survives the run for you to inspect / send to Liquidware.
 
 $appName       = "Stratusphere CID Key (Install)"
 $installerName = "install-connectorID-Key-6_7_1-2-winTrimmed.exe"
@@ -37,8 +32,6 @@ $url           = "$blobBaseUrl/$installerName$sasToken"
 $hubAddress    = ""   # optional: e.g. "hub.yourdomain.com" (skip if already baked into the installer)
 $machineGroup  = ""   # optional: MACHINEGROUP value to assign
 $userGroup     = ""   # optional: USERGROUP value to assign
-
-$EnableAgentDebug = $true   # set the CID agent to LOGLEVEL 7 after install (troubleshooting)
 
 $downloadDir   = "C:\temp"
 $installerPath = Join-Path $downloadDir $installerName
@@ -58,11 +51,6 @@ $idcontrolPaths = @(
     "C:\Program Files\Liquidware Labs\Connector ID\idcontrol.exe",
     "C:\Program Files\Liquidware\Connector ID\idcontrol.exe",
     "C:\Program Files (x86)\Liquidware Labs\Connector ID\idcontrol.exe"
-)
-$logconfigPaths = @(
-    "C:\Program Files\Liquidware\Connector ID\logconfig",
-    "C:\Program Files\Liquidware Labs\Connector ID\logconfig",
-    "C:\Program Files (x86)\Liquidware Labs\Connector ID\logconfig"
 )
 
 function Write-Log {
@@ -87,35 +75,6 @@ function Get-Installer {
     } catch {
         Write-Log "BITS unavailable/failed ($($_.Exception.Message)); falling back to Invoke-WebRequest." "WARN"
         Invoke-WebRequest -Uri $Source -OutFile $Dest
-    }
-}
-
-function Get-LogConfigPath {
-    foreach ($p in $logconfigPaths) { if (Test-Path $p) { return $p } }
-    return $null
-}
-
-function Enable-AgentDebug {
-    # Sets LOGLEVEL: 7 in the agent's logconfig and restarts services (KB 210640483)
-    $cfg = Get-LogConfigPath
-    $idc = Get-IdControlPath
-    if (-not $cfg) { Write-Log "logconfig not found — cannot enable agent debug." "WARN"; return }
-    if (-not $idc) { Write-Log "idcontrol not found — cannot restart services for agent debug." "WARN"; return }
-    try {
-        Write-Log "Enabling CID agent debug: setting LOGLEVEL 7 in $cfg"
-        Start-Process -FilePath $idc -ArgumentList "stop" -Wait -NoNewWindow
-        $content = Get-Content $cfg
-        if ($content -match '^\s*LOGLEVEL\s*:') {
-            $content = $content -replace '^\s*LOGLEVEL\s*:.*', 'LOGLEVEL: 7'
-        } else {
-            $content += 'LOGLEVEL: 7'
-        }
-        Set-Content -Path $cfg -Value $content
-        Start-Process -FilePath $idc -ArgumentList "start" -Wait -NoNewWindow
-        Start-Process -FilePath $idc -ArgumentList "debug on" -Wait -NoNewWindow
-        Write-Log "CID agent debug enabled (LOGLEVEL 7). Agent .txt logs live next to logconfig."
-    } catch {
-        Write-Log "Failed to enable agent debug: $($_.Exception.Message)" "ERROR"
     }
 }
 
@@ -192,8 +151,6 @@ try {
         Write-Log "Logging CID service states..."
         Get-Service | Where-Object { $_.DisplayName -match "Connector ID|Liquidware" } |
             ForEach-Object { Write-Log ("Service: {0} = {1}" -f $_.Name, $_.Status) }
-
-        if ($EnableAgentDebug) { Enable-AgentDebug }
 
         Write-Log "Forcing initial callback to Hub..."
         $cb = & $idcontrol callback 2>&1
